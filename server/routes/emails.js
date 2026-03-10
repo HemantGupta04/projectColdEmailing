@@ -144,6 +144,8 @@ router.post('/polish', ensureAuth, async (req, res) => {
     const subjectLineIdx = lines.findIndex(l => l.toLowerCase().startsWith('subject:'));
     if (subjectLineIdx !== -1) {
       polishedSubject = lines[subjectLineIdx].replace(/^subject:\s*/i, '').trim();
+      // Strip any HTML tags from subject — email subjects are plain text only
+      polishedSubject = polishedSubject.replace(/<[^>]*>/g, '');
       // Body is everything after the subject line (skip blank lines right after)
       const bodyLines = lines.slice(subjectLineIdx + 1);
       const firstNonEmpty = bodyLines.findIndex(l => l.trim() !== '');

@@ -375,7 +375,8 @@ function ComposePanel({ selectedIds, companies, onClose, onSent }) {
     setProgress({ sent: 0, total: selectedIds.length });
     setStatusMessage('Initializing...');
     try {
-      const response = await fetch('http://localhost:5000/api/emails/send-stream', {
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const response = await fetch(`${apiUrl}/api/emails/send-stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

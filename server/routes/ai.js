@@ -107,7 +107,12 @@ router.post('/chat', ensureAuth, async (req, res) => {
 // Generate email template
 router.post('/generate-template', ensureAuth, async (req, res) => {
   try {
-    const templateText = await generateTemplate(req.user.profile);
+    // Fetch chat history so the template reflects the conversation
+    const chatHistory = await ChatHistory.findOne({ userId: req.user._id });
+    // Use only the last 20 messages to avoid exceeding token limits
+    const chatMessages = chatHistory ? chatHistory.messages.slice(-20) : [];
+
+    const templateText = await generateTemplate(req.user.profile, chatMessages);
 
     const template = await EmailTemplate.create({
       userId: req.user._id,
@@ -116,6 +121,7 @@ router.post('/generate-template', ensureAuth, async (req, res) => {
 
     res.json({ template: templateText, templateId: template._id });
   } catch (err) {
+    console.error('Generate template error:', err.message);
     res.status(500).json({ error: err.message });
   }
 });

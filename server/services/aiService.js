@@ -20,7 +20,7 @@ async function chat(messages) {
   }
 
   const model = genAI.getGenerativeModel({ 
-    model: 'gemini-2.5-flash',
+    model: 'gemini-2.0-flash',
     systemInstruction: systemInstruction || undefined
   });
 
@@ -50,9 +50,20 @@ async function chat(messages) {
 /**
  * Generate a generic cold email template from user profile data.
  */
-async function generateTemplate(profile) {
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-  const prompt = `You are a professional cold email writer. Based on the following candidate profile, generate a compelling cold email template for job outreach.
+async function generateTemplate(profile, chatMessages) {
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+
+  // Build chat context from conversation history
+  let chatContext = '';
+  if (chatMessages && chatMessages.length > 0) {
+    const relevantMessages = chatMessages
+      .filter(m => m.role !== 'system')
+      .map(m => `${m.role === 'user' ? 'USER' : 'ASSISTANT'}: ${m.content}`)
+      .join('\n\n');
+    chatContext = `\nCHAT CONVERSATION (the user refined their email preferences through this conversation — use the FINAL refined email discussed here as the base):\n${relevantMessages.substring(0, 6000)}\n`;
+  }
+
+  const prompt = `You are a professional cold email writer. Based on the candidate's profile AND the chat conversation below, generate a compelling cold email template for job outreach.
 
 CANDIDATE PROFILE:
 - Skills: ${(profile.skills || []).join(', ')}
@@ -61,19 +72,22 @@ CANDIDATE PROFILE:
 - Preferred Email Length: ${profile.emailLength || 'short'}
 - Key Achievements: ${profile.achievements || 'N/A'}
 - Resume Summary: ${(profile.resumeText || '').substring(0, 2000)}
+${chatContext}
 
-INSTRUCTIONS:
-- Use these dynamic placeholders: {{recruiterName}}, {{companyName}}, {{role}}
-- The email should feel personal and genuine, not generic
-- Include a clear call to action
-- Match the preferred tone and length
-- Highlight the most relevant skills and achievements for the target role
+CRITICAL INSTRUCTIONS:
+1. If a chat conversation is provided above, use it as the PRIMARY source. The user refined their email through that conversation — extract the FINAL version of the email they liked and use it as the template. Keep the structure, tone, and content they agreed on.
+2. Use these EXACT placeholders (they will be replaced per-company when sending): {{recruiterName}}, {{companyName}}, {{role}}
+3. The email MUST sound human, not AI-generated. AVOID: "delve", "leverage", "keen interest", "I am writing to express", "passionate about contributing", "innovative", "cutting-edge". Write like a real person.
+4. Keep it CRISP and CONCISE — 2 short paragraphs maximum for the body. Highlight only the top achievements to make the recruiter curious enough to open the resume. Don't list everything.
+5. Output as PLAIN TEXT only — NO HTML tags (no <b>, <i>, <br>, <a>, etc.) and NO markdown. Just clean, readable text with proper line breaks between paragraphs. The user will use AI Polish later to add formatting.
+6. Preserve any links (resume, portfolio, profiles) from the conversation.
+7. Include a clear call to action and professional sign-off.
 
-Return ONLY the email template text, no explanations.`;
+Return ONLY the email template text, no explanations or subject line.`;
 
   const result = await model.generateContent({
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.7, maxOutputTokens: 1024 }
+    generationConfig: { temperature: 0.7 }
   });
   return result.response.text();
 }
@@ -82,7 +96,7 @@ Return ONLY the email template text, no explanations.`;
  * Simple placeholder replacement fallback.
  */
 async function personalizeEmail(template, company) {
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
   const prompt = `You are a professional email personalizer. Take the following cold email template and fine-tune it for the specific company and role below. Make subtle adjustments so it doesn't feel copy-pasted.
 
 TEMPLATE:
@@ -109,7 +123,7 @@ INSTRUCTIONS:
  * Calls onProgress(message) to emit SSE events to the frontend.
  */
 async function agenticPersonalizeEmail(template, company, profile, onProgress) {
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
   
   // Step 1: Research
   onProgress(`🔍 Researching ${company.companyName}...`);
@@ -186,7 +200,7 @@ INSTRUCTIONS:
  * and frame it as sent on behalf of the given company.
  */
 async function polishEmail(subject, body) {
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
 
   const prompt = `You are an expert cold email formatter and copywriter. The user is writing a cold email for job outreach. Your job is to polish, restructure, and finalize the email so it reads professionally.
 
@@ -201,12 +215,12 @@ INPUTS:
 
 INSTRUCTIONS:
 1. Use {{companyName}} wherever the company name should appear (in subject, greeting, body, etc.). Use {{role}} wherever the role/position should appear. Use {{recruiterName}} for the greeting if appropriate. Do NOT hardcode any specific company name or role — always use placeholders.
-2. Refine the subject line to be concise, compelling, and professional. Keep it under 60 characters if possible. MUST include {{companyName}} in the subject.
+2. Refine the subject line to be concise, compelling, and professional. Keep it under 60 characters if possible. MUST include {{companyName}} in the subject. The subject line MUST be plain text only — absolutely NO HTML tags like <b>, <i>, etc. in the subject.
 3. Fix all spelling, grammar, and punctuation errors. Ensure proper capitalization, proper paragraph spacing, salutation, and sign-off.
 4. Maintain a professional yet approachable tone. Ensure the email flows logically: hook → context → value proposition → call to action. Remove filler words, redundancy, and verbose language.
 5. Keep paragraphs to 2-3 sentences max. Include a clear, specific call to action. End with a professional sign-off.
 6. Preserve any links (resume, portfolio, profiles) from the original draft. Do not remove them.
-7. Output as plain text with PROPER PARAGRAPH SPACING. Separate each paragraph with a blank line (two newlines). Put each link on its own line. Do NOT use any markdown formatting (no **, no ##, no bullet points with *, no backticks). Just properly spaced, readable plain text with clear paragraph breaks.
+7. Output as HTML-ready text. Use <b> tags to bold important terms like key skills, achievements, company name, job title, and notable credentials (e.g., ICPC Regionalist, SIH Winner). Use <i> tags sparingly for emphasis where natural. Use <br><br> between paragraphs for spacing. Put each link on its own line. Do NOT use markdown formatting (no **, no ##, no backticks) — use HTML tags only.
 8. SOUND HUMAN, NOT AI. This is critical. Write like a real person would — use natural, conversational language. AVOID these AI giveaway words/phrases: "delve", "leverage", "synergy", "innovative", "cutting-edge", "I am writing to express", "I would like to take this opportunity", "I am reaching out", "testament", "keen interest", "eager", "passionate about contributing". Instead use simple, direct language like a real person. Vary sentence lengths — short punchy sentences mixed with longer ones.
 
 OUTPUT FORMAT:

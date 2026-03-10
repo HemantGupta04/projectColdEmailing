@@ -67,9 +67,18 @@ function textToHtml(text) {
 async function sendEmail(user, to, subject, body) {
   const transporter = await createTransporter(user);
 
-  // Convert plain text to HTML if it doesn't already contain HTML tags
-  const isHtml = /<[a-z][\s\S]*>/i.test(body);
-  const htmlBody = isHtml ? body : textToHtml(body);
+  // Always ensure newlines become <br> for proper paragraph spacing in email clients
+  // Also auto-link any plain URLs not already inside <a> tags
+  let htmlBody = body;
+  // Convert plain URLs to clickable links (only if not already wrapped in an <a> tag)
+  htmlBody = htmlBody.replace(
+    /(?<!href="|">)(https?:\/\/[^\s<]+)/g,
+    '<a href="$1" style="color:#1a73e8;">$1</a>'
+  );
+  // Convert newlines to <br> (skip if body already uses <br> for spacing)
+  if (!htmlBody.includes('<br>')) {
+    htmlBody = htmlBody.replace(/\n/g, '<br>');
+  }
 
   const mailOptions = {
     from: `${user.name} <${user.email}>`,
